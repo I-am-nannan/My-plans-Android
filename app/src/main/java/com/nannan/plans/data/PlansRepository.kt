@@ -11,39 +11,60 @@ class PlansRepository(context: Context) {
 
     fun observePlans(): Flow<List<PlanEntity>> = dao.observePlans()
 
-    fun observeEntries(planId: Long): Flow<List<PlanEntryEntity>> =
-        dao.observeEntries(planId)
+    fun observeTasks(planId: Long): Flow<List<PlanTaskEntity>> = dao.observeTasks(planId)
+
+    fun observeTasksForDate(dateEpochDay: Long): Flow<List<PlanTaskEntity>> =
+        dao.observeTasksForDate(dateEpochDay)
 
     suspend fun createPlan(name: String): Long {
         val today = LocalDate.now().toEpochDay()
         val nextOrder = dao.maxSortOrder() + 1
-        val id = dao.insertPlan(
+        return dao.insertPlan(
             PlanEntity(name = name, createdAtEpochDay = today, sortOrder = nextOrder)
         )
-        ensureEntry(id, today)
-        return id
     }
 
-    suspend fun ensureEntry(planId: Long, dateEpochDay: Long) {
-        if (dao.getEntry(planId, dateEpochDay) == null) {
-            dao.insertEntryIgnore(
-                PlanEntryEntity(
-                    planId = planId,
-                    dateEpochDay = dateEpochDay,
-                    content = ""
+    // 在当天任务末尾追加一条任务
+    suspend fun addTask(planId: Long, dateEpochDay: Long, content: String): Long {
+        val nextOrder = dao.maxTaskSortOrder(planId, dateEpochDay) + 1
+        return dao.insertTask(
+            PlanTaskEntity(
+                planId = planId,
+                dateEpochDay = dateEpochDay,
+                content = content,
+                sortOrder = nextOrder
+            )
+        )
+    }
+
+    // 在指定任务之后插入一条空任务（回车换行新建任务）
+    suspend fun insertTaskAfter(taskId: Long): Long? {
+        val task = dao.getTask(taskId) ?: return null
+        return db.withTransaction {
+            dao.shiftTaskOrdersAfter(task.planId, task.dateEpochDay, task.sortOrder)
+            dao.insertTask(
+                PlanTaskEntity(
+                    planId = task.planId,
+                    dateEpochDay = task.dateEpochDay,
+                    content = "",
+                    sortOrder = task.sortOrder + 1
                 )
             )
         }
     }
 
-    suspend fun ensureTodayForAll(plans: List<PlanEntity>) {
-        val today = LocalDate.now().toEpochDay()
-        plans.forEach { ensureEntry(it.id, today) }
-    }
+    suspend fun setTaskContent(id: Long, content: String) = dao.setTaskContent(id, content)
 
-    suspend fun setContent(planId: Long, dateEpochDay: Long, content: String) {
-        ensureEntry(planId, dateEpochDay)
-        dao.setContent(planId, dateEpochDay, content)
+    suspend fun setTaskDone(id: Long, done: Boolean) = dao.setTaskDone(id, done)
+
+    suspend fun deleteTask(id: Long) = dao.deleteTask(id)
+
+    // 保存编辑时，用草稿整体替换某一天的任务
+    suspend fun saveDayTasks(planId: Long, dateEpochDay: Long, tasks: List<PlanTaskEntity>) {
+        db.withTransaction {
+            dao.deleteTasksForDay(planId, dateEpochDay)
+            tasks.forEach { dao.insertTask(it.copy(planId = planId, dateEpochDay = dateEpochDay)) }
+        }
     }
 
     suspend fun renamePlan(id: Long, name: String) = dao.renamePlan(id, name)
@@ -56,7 +77,7 @@ class PlansRepository(context: Context) {
     }
 
     suspend fun deletePlan(id: Long) {
-        dao.deleteEntries(id)
+        dao.deleteTasksForPlan(id)
         dao.deletePlan(id)
     }
 }

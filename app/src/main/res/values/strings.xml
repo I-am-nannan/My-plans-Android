@@ -2,25 +2,27 @@
 <resources>
     <string name="app_name">My plans</string>
     <string name="tab_today">今日计划</string>
-    <string name="tab_my_plans">My plans</string>
+    <string name="tab_my_plans">My events</string>
 
-    <string name="action_create">新建计划</string>
+    <string name="action_create">新建事件</string>
     <string name="action_more">更多</string>
     <string name="action_back">返回</string>
     <string name="menu_edit">编辑</string>
     <string name="menu_save_edit">保存编辑</string>
-    <string name="menu_rename">重命名计划</string>
-    <string name="menu_delete">删除计划</string>
+    <string name="menu_rename">重命名事件</string>
+    <string name="menu_delete">删除事件</string>
 
-    <string name="new_plan_placeholder">输入计划名字</string>
-    <string name="empty_my_plans">还没有计划，点右上角 + 新建一个吧</string>
-    <string name="empty_today">还没有计划，去 My plans 新建一个吧</string>
+    <string name="new_plan_placeholder">输入事件名字</string>
+    <string name="empty_my_plans">还没有事件，点右上角 + 新建一个吧</string>
+    <string name="empty_today">还没有事件，去 My events 新建一个吧</string>
     <string name="no_plan">无计划</string>
+    <string name="task_input_hint">输入任务</string>
+    <string name="add_task_hint">添加任务</string>
     <string name="today_hint">一日之计在于晨。赶快写下今天的计划吧！</string>
 
-    <string name="dialog_rename_title">重命名计划</string>
-    <string name="dialog_delete_title">删除计划</string>
-    <string name="dialog_delete_confirm">确实要删除“%1$s”计划吗？</string>
+    <string name="dialog_rename_title">重命名事件</string>
+    <string name="dialog_delete_title">删除事件</string>
+    <string name="dialog_delete_confirm">确实要删除“%1$s”事件吗？</string>
     <string name="cancel">取消</string>
     <string name="save">保存</string>
     <string name="confirm">确定</string>

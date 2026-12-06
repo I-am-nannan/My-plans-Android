@@ -4,14 +4,13 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nannan.plans.data.PlanEntity
-import com.nannan.plans.data.PlanEntryEntity
+import com.nannan.plans.data.PlanTaskEntity
 import com.nannan.plans.data.PlansRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -30,7 +29,7 @@ class PlansViewModel(app: Application) : AndroidViewModel(app) {
     val today: StateFlow<LocalDate> = _today
 
     init {
-        // 每分钟检查一次是否跨天；跨天后更新 today，并为每个计划自动新建当天的空记录
+        // 每分钟检查一次是否跨天；跨天后更新 today
         viewModelScope.launch {
             while (true) {
                 val now = LocalDate.now()
@@ -38,15 +37,12 @@ class PlansViewModel(app: Application) : AndroidViewModel(app) {
                 delay(60_000)
             }
         }
-        // 计划列表或当天变化时，保证每个计划都有“今天”这一行（空内容，等待填写）
-        viewModelScope.launch {
-            combine(repository.observePlans(), _today) { plans, _ -> plans }
-                .collect { repository.ensureTodayForAll(it) }
-        }
     }
 
-    fun entries(planId: Long): Flow<List<PlanEntryEntity>> =
-        repository.observeEntries(planId)
+    fun tasks(planId: Long): Flow<List<PlanTaskEntity>> = repository.observeTasks(planId)
+
+    fun tasksForDate(dateEpochDay: Long): Flow<List<PlanTaskEntity>> =
+        repository.observeTasksForDate(dateEpochDay)
 
     fun createPlan(name: String) = viewModelScope.launch {
         repository.createPlan(name)
@@ -60,9 +56,37 @@ class PlansViewModel(app: Application) : AndroidViewModel(app) {
         repository.deletePlan(id)
     }
 
-    fun setContent(planId: Long, dateEpochDay: Long, content: String) =
+    fun addTask(
+        planId: Long,
+        dateEpochDay: Long,
+        content: String,
+        onCreated: (Long) -> Unit = {}
+    ) = viewModelScope.launch {
+        val newId = repository.addTask(planId, dateEpochDay, content)
+        onCreated(newId)
+    }
+
+    // 回车换行：在当前任务后插入一条空任务，并回调新任务 id 用于聚焦
+    fun insertTaskAfter(taskId: Long, onCreated: (Long) -> Unit) = viewModelScope.launch {
+        val newId = repository.insertTaskAfter(taskId)
+        if (newId != null) onCreated(newId)
+    }
+
+    fun setTaskContent(id: Long, content: String) = viewModelScope.launch {
+        repository.setTaskContent(id, content)
+    }
+
+    fun setTaskDone(id: Long, done: Boolean) = viewModelScope.launch {
+        repository.setTaskDone(id, done)
+    }
+
+    fun deleteTask(id: Long) = viewModelScope.launch {
+        repository.deleteTask(id)
+    }
+
+    fun saveDayTasks(planId: Long, dateEpochDay: Long, tasks: List<PlanTaskEntity>) =
         viewModelScope.launch {
-            repository.setContent(planId, dateEpochDay, content)
+            repository.saveDayTasks(planId, dateEpochDay, tasks)
         }
 
     fun reorderPlans(orderedIds: List<Long>) = viewModelScope.launch {
