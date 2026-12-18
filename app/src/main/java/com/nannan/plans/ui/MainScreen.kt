@@ -102,6 +102,10 @@ import java.time.LocalDate
 
 private val AccentBlue = Color(0xFF3A8BFE)
 private val InactiveGray = Color(0xFF666666)
+private val HintGray = Color(0xFF999999)
+
+// 任务输入统一使用同一份文字样式，保证占位提示、光标和输入文字在同一行高下对齐
+private val TaskTextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
 
 private val weekChars = charArrayOf('一', '二', '三', '四', '五', '六', '日')
 
@@ -388,6 +392,7 @@ private class DetailListRow(
     val day: Long,
     val header: Boolean = false,
     val placeholder: Boolean = false,
+    val addButton: Boolean = false,
     val task: DraftTask? = null,
     val showDivider: Boolean = false
 )
@@ -467,6 +472,16 @@ private fun PlanDetailScreen(
         focusTaskId = newUid
     }
 
+    // 点击“添加任务”按钮：在该天任务末尾新增一行空白任务并聚焦
+    fun appendDraftTask(day: Long) {
+        val list = drafts[day].orEmpty()
+        val newUid = nextDraftId
+        nextDraftId -= 1
+        val newTask = DraftTask(uid = newUid, content = "", done = false)
+        drafts = drafts + (day to list + newTask)
+        focusTaskId = newUid
+    }
+
     // 空白任务按退格：删除该行，焦点回到上一行末尾
     fun deleteDraftTask(day: Long, uid: Long) {
         val list = drafts[day].orEmpty()
@@ -494,7 +509,6 @@ private fun PlanDetailScreen(
     }
 
     val rows = buildList {
-        var emptyPlaceholderAdded = false
         days.forEach { day ->
             add(DetailListRow(key = "day-$day", day = day, header = true))
             val dayTasks = if (editing) {
@@ -508,9 +522,8 @@ private fun PlanDetailScreen(
                     .map { DraftTask(uid = it.id, content = it.content, done = it.isDone) }
             }
             if (dayTasks.isEmpty()) {
-                // 整条计划都没有任务时，只在第一条日期下显示一次“无计划”
-                if (!emptyPlaceholderAdded && loadedTasks != null && tasks.isEmpty()) {
-                    emptyPlaceholderAdded = true
+                // 哪一天没有任务，就在这一天下面显示一次“无任务”
+                if (loadedTasks != null) {
                     add(DetailListRow(key = "empty-$day", day = day, placeholder = true, showDivider = true))
                 }
             } else {
@@ -520,10 +533,14 @@ private fun PlanDetailScreen(
                             key = "task-${task.uid}",
                             day = day,
                             task = task,
-                            showDivider = index == dayTasks.lastIndex
+                            showDivider = index == dayTasks.lastIndex && !editing
                         )
                     )
                 }
+            }
+            // 编辑状态下，每一天的任务下方都有一个“添加任务”按钮
+            if (editing) {
+                add(DetailListRow(key = "add-$day", day = day, addButton = true))
             }
         }
     }
@@ -600,6 +617,10 @@ private fun PlanDetailScreen(
                 when {
                     row.header -> DayHeader(row.day, Modifier.animateItem())
                     row.placeholder -> DayPlaceholder(Modifier.animateItem())
+                    row.addButton -> AddTaskButton(
+                        onClick = { appendDraftTask(row.day) },
+                        modifier = Modifier.animateItem()
+                    )
                     else -> {
                         val task = row.task ?: return@items
                         if (editing) {
@@ -671,14 +692,21 @@ private fun DayHeader(dayEpochDay: Long, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun NoTaskText(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.no_task),
+        color = HintGray,
+        fontSize = 13.sp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
 private fun DayPlaceholder(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.no_plan),
-            color = InactiveGray,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-        )
+        NoTaskText()
         HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFF2F2F2))
     }
 }
@@ -787,8 +815,7 @@ private fun DetailEditableTaskRow(
                             false
                         }
                     },
-                textStyle = TextStyle(
-                    fontSize = 14.sp,
+                textStyle = TaskTextStyle.copy(
                     color = if (task.done) InactiveGray else Color.Black
                 ),
                 cursorBrush = SolidColor(AccentBlue),
@@ -800,8 +827,8 @@ private fun DetailEditableTaskRow(
                         if (value.text.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.task_input_hint),
-                                color = InactiveGray,
-                                fontSize = 14.sp
+                                style = TaskTextStyle,
+                                color = InactiveGray
                             )
                         }
                         innerTextField()
@@ -874,6 +901,7 @@ private fun DeleteDialog(
 private sealed class TodayRow(val key: String)
 private class TodayHeaderRow(val plan: PlanEntity) : TodayRow("plan-${plan.id}")
 private class TodayTaskRow(val task: PlanTaskEntity) : TodayRow("task-${task.id}")
+private class TodayEmptyRow(planId: Long) : TodayRow("empty-$planId")
 private class TodayAddRow(val planId: Long) : TodayRow("add-$planId")
 
 @Composable
@@ -890,8 +918,11 @@ private fun TodayPlansScreen(viewModel: PlansViewModel) {
     val rows = remember(plans, tasksByPlan) {
         buildList {
             plans.forEach { plan ->
+                val planTasks = tasksByPlan[plan.id].orEmpty()
                 add(TodayHeaderRow(plan))
-                tasksByPlan[plan.id].orEmpty().forEach { add(TodayTaskRow(it)) }
+                // 这个事件今天没有任务时，显示一行“无任务”
+                if (planTasks.isEmpty()) add(TodayEmptyRow(plan.id))
+                planTasks.forEach { add(TodayTaskRow(it)) }
                 add(TodayAddRow(plan.id))
             }
         }
@@ -945,11 +976,13 @@ private fun TodayPlansScreen(viewModel: PlansViewModel) {
                                 modifier = Modifier.animateItem()
                             )
                         }
-                        is TodayAddRow -> TodayAddTaskItem(
-                            planId = row.planId,
-                            onCommit = { content ->
-                                // 提交后焦点留在“添加任务”行，方便继续输入下一条
-                                viewModel.addTask(row.planId, todayEpochDay, content)
+                        is TodayEmptyRow -> NoTaskText(Modifier.animateItem())
+                        is TodayAddRow -> AddTaskButton(
+                            onClick = {
+                                // 点击按钮新建一条空白任务，并把焦点放到新任务上
+                                viewModel.addTask(row.planId, todayEpochDay, "") { newId ->
+                                    focusTaskId = newId
+                                }
                             },
                             modifier = Modifier.animateItem()
                         )
@@ -1046,115 +1079,55 @@ private fun TodayTaskItem(
                         false
                     }
                 },
-            textStyle = TextStyle(
-                fontSize = 14.sp,
+            textStyle = TaskTextStyle.copy(
                 color = if (task.isDone) InactiveGray else Color.Black
             ),
             cursorBrush = SolidColor(AccentBlue),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { onEnter() })
+            keyboardActions = KeyboardActions(onNext = { onEnter() }),
+            decorationBox = { innerTextField ->
+                Box {
+                    // 按钮新建的空白任务显示占位提示，方便直接输入
+                    if (value.text.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.task_input_hint),
+                            style = TaskTextStyle,
+                            color = InactiveGray
+                        )
+                    }
+                    innerTextField()
+                }
+            }
         )
     }
 }
 
 @Composable
-private fun TodayAddTaskItem(
-    planId: Long,
-    onCommit: (String) -> Unit,
+private fun AddTaskButton(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var value by remember(planId) { mutableStateOf(TextFieldValue("")) }
-    var wasFocused by remember(planId) { mutableStateOf(false) }
-
-    fun submit(text: String) {
-        val content = text.trim()
-        if (content.isNotEmpty()) onCommit(content)
-    }
-
-    // 把输入框里的文字提交成任务（输入法还在组词时不提交，避免把拼音当成任务）
-    fun commit() {
-        if (value.composition == null && value.text.isNotBlank()) {
-            val text = value.text
-            value = TextFieldValue("")
-            submit(text)
-        }
-    }
-
-    // 页面切换或条目回收时，避免未提交的输入丢失
-    DisposableEffect(planId) {
-        onDispose { commit() }
-    }
-
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                .clickable(onClick = onClick)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (value.text.isEmpty()) {
-                Spacer(Modifier.width(30.dp))
-            } else {
-                // 一开始输入就显示复选框：这一行已经是一条任务
-                TaskCheckbox(checked = false, onCheckedChange = null)
-                Spacer(Modifier.width(8.dp))
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = { newValue ->
-                    val newlineIndex = newValue.text.indexOf('\n')
-                    if (newlineIndex >= 0) {
-                        // 换行键 / 多行粘贴：每一行都新建一条任务
-                        value = TextFieldValue("")
-                        newValue.text.split('\n').forEach { line -> submit(line) }
-                    } else {
-                        value = newValue
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { state ->
-                        if (state.isFocused) {
-                            wasFocused = true
-                        } else if (wasFocused) {
-                            commit()
-                        }
-                    },
-                textStyle = TextStyle(fontSize = 14.sp, color = Color.Black),
-                cursorBrush = SolidColor(AccentBlue),
-                singleLine = false,
-                maxLines = 1,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (value.text.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.add_task_hint),
-                                color = InactiveGray,
-                                fontSize = 14.sp
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = null,
+                tint = AccentBlue,
+                modifier = Modifier.size(16.dp)
             )
-        }
-        if (value.text.isNotEmpty()) {
-            // 输入内容已经成为任务，“新建计划”的空行显示在下一行（始终是最后一行）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(Modifier.width(30.dp))
-                Text(
-                    text = stringResource(R.string.add_task_hint),
-                    color = InactiveGray,
-                    fontSize = 14.sp
-                )
-            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.add_task_hint),
+                color = AccentBlue,
+                fontSize = 14.sp
+            )
         }
         HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFF2F2F2))
     }

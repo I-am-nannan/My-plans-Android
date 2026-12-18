@@ -15,7 +15,7 @@
     <string name="new_plan_placeholder">输入事件名字</string>
     <string name="empty_my_plans">还没有事件，点右上角 + 新建一个吧</string>
     <string name="empty_today">还没有事件，去 My events 新建一个吧</string>
-    <string name="no_plan">无计划</string>
+    <string name="no_task">无任务</string>
     <string name="task_input_hint">输入任务</string>
     <string name="add_task_hint">添加任务</string>
     <string name="today_hint">一日之计在于晨。赶快写下今天的计划吧！</string>
